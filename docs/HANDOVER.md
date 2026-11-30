@@ -51,7 +51,7 @@ D3D12-Linie (vkd3d-proton). Ziel beider: native 30 fps stabil. Mit dem Besitzer 
   in Dark), kein `VICTORY_POOL_NO_ASSERT` (VKtory braucht es nicht), MangoHud wenn installiert.
 
 ## Stand v0.1.0-test.1
-- Code = VKtory main 2bc30ab (inkl. PR #4: Deskriptoren bis 64 Byte für RDNA2, „bootet und rendert auf RX 6800“)
+- Code = VKtory main 8a3cb80 (inkl. PR #4: Deskriptoren bis 64 Byte für RDNA2, „bootet und rendert auf RX 6800“)
   + Packaging. Kein Eingriff in Renderer/HLE. Ungetestet auf RX 6600 / 8 GB.
 - Referenzzahlen von VKtory (RX 9070 XT 16 GB, Ryzen 7 5800X, 32 GB): Boot-Szene 23,1 fps, Gefängnis 22-23 fps,
   Haus-Szene im Stand 17,4-19,1 fps (Renderer-CPU ~55 ms, GPU ~43 ms pro Bild), VRAM-Spitze 12,7-12,9 GB,
