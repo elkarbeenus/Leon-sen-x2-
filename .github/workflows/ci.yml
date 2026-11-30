@@ -54,4 +54,5 @@ jobs:
       - name: Build victory.exe
         run: cargo build --profile diag -p victory --features diagnostics --locked
       - name: Input tests
-        run: cargo test --locked -p victory-hle --features diagnostics --lib gameinput
+        # One thread: hotkeys_down keeps the held keys in a static that the poll tests share.
+        run: cargo test --locked -p victory-hle --features diagnostics --lib gameinput -- --test-threads=1
