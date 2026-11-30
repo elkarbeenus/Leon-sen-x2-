@@ -1,5 +1,10 @@
 # Credits
 
+Leonuesen X2 is a fork of **VKtory** (https://github.com/vktory6/VKtory) by its maintainer and
+contributors: the direct Vulkan renderer (vkback), title memory as GPU memory (umem) and everything below. This
+fork adds the AppImage, its launcher and the adaptations for smaller cards; the Leonuesen launcher comes from
+Leonuesen Dark (https://github.com/elkarbeenus/Dark-Victory-RX6600-I714700KF-VI).
+
 VKtory is a fork of **VIctory** (https://github.com/Marvisak/VIctory), a GPL-3.0 project by Marvis
 that runs an Xbox Series title on a PC by porting its platform layer: a loader, high-level
 implementations of the console's system libraries, a translator for the console's GPU shaders, and
