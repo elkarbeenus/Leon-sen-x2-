@@ -100,6 +100,12 @@ D3D12-Linie (vkd3d-proton). Ziel beider: native 30 fps stabil. Mit dem Besitzer 
 4. F1-Menü erweitern: Einstellungen, die vkback live nehmen kann (z. B. VSync, Overlay-Details).
 5. View-Tree-wineserver aus Dark als A/B (Wine-Bug 60868).
 6. Die 10 „lane branches stayed per lane“-Programme mit upstream abgleichen (Übersetzer).
+7. Ideen aus Forks (30.11. gelesen, D3D12-Linie, Windows-first):
+   - eikkapine/victory-amd 803a301: ohne Platz Texturen ohne die größten Mip-Stufen hochladen („unscharf statt
+     schwarz“, `VICTORY_PRESSURE_LEVELS`), Stufen später nachladen → für vkback als eigenes Prinzip, falls nach
+     test.3 noch „texture refused“ im Log steht. 2dc89da: Kopien 30 s unbenutzt freigeben (VRAM 11,7 → 11,1 GB).
+   - readmet3xt-lab/foxhound v0.8.2: `VICTORY_SUBMIT_SPLIT`, `VICTORY_ASK_FIRST`/`VICTORY_OFF_LINE`,
+     `VICTORY_CARD_BATCH`, Meeres-Höhenkarte je Konsole getiled (7e776fd) → Kandidaten für Dark, nicht für vkback.
 
 ## Messungen
 - Noch keine auf der RX 6600.
