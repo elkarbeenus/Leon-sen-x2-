@@ -1,4 +1,4 @@
-# Übergabe für neue Sitzungen (Stand 30.11.2026, v0.1.0-test.3)
+# Übergabe für neue Sitzungen (Stand 30.11.2026, v0.1.0-test.4)
 
 Leonuesen X2 = Fork von VKtory (vktory6/VKtory, direkter Vulkan-Renderer vkback + umem, Fork von VIctory) mit
 AppImage, Launcher und Updates, angepasst an die Karte des Besitzers. Sein Testrechner (Log 30.11.): SteamOS 3.9.5,
@@ -49,6 +49,22 @@ D3D12-Linie (vkd3d-proton). Ziel beider: native 30 fps stabil. Mit dem Besitzer 
 - Standards von test.1: `VICTORY_DISPLAY_MODE=1920x1080` (VKtory meldet sonst 3840x2160; `LEONUESEN_DISPLAY=4k`),
   Fenster höchstens 1600x900, Series X (vkback setzt Series X voraus), Protons eigener wineserver (kein View-Tree wie
   in Dark), kein `VICTORY_POOL_NO_ASSERT` (VKtory braucht es nicht), MangoHud wenn installiert.
+
+## Stand v0.1.0-test.4
+- test.4 = test.3 + **Upscaler-Patch aus Dark** für Series S: victory-game `KNOWN_BUILDS` (Build b99f876b…, zwei
+  `CodePatch` „upscaler choice“ → `mov eax,6; ret`), victory-loader `PreparedImage::patch` + eigener Dateiname für die
+  gepatchte Kopie, run.rs `apply_title_patches` (`VICTORY_OWN_UPSCALER=0` / `VICTORY_TITLE_PATCHES=0`: aus;
+  `VICTORY_TITLE_PATCH=<rva>:<alt>:<neu>`). Grund: test.3 (Series S) wollte `amd_fidelityfx_upscaler_xbox.dll`
+  nachladen, die Host-Policy lehnte ab → Welt schwarz, nur UI/Pausenmenü sichtbar.
+
+## Messung test.3 (30.11., Series S, 1080p, Vollbild, ReBAR aus)
+- Bild schwarz (s. o.), Pausenmenü sichtbar. Haus: **14,5-14,9 fps, 67-69 ms, GPU 66-70 ms**, ~4.600 Draws
+  (Series X in test.1: 9,5-9,9 fps, GPU 100-105 ms). Draußen 11,7-13,3 fps, GPU 71-76 ms, ~7.700 Draws.
+  Achtung: ohne Upscaler-Pass gemessen, mit test.4 kommen ein paar ms dazu.
+- Textur-Fix wirkt: Budget „VRAM 5636/6819 MB“, „refused (VRAM budget) 10“ (test.1: 55.919). „refills refused“ sind
+  gestreamter Speicher (normal).
+- Besitzer: Handy-Rad öffnet sich „automatisch“ (RB/B-Hinweis unten rechts); im Log kein F1 → vermutlich ein Anruf
+  im Spiel, bei schwarzem Bild nur die UI sichtbar. Mit test.4 prüfen.
 
 ## Stand v0.1.0-test.3
 - test.3 = test.2 + **Textur-Budget für kleine Karten / ohne ReBAR**: vkbacks Texturlinie (residency.rs

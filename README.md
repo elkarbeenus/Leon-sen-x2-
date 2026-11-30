@@ -89,6 +89,7 @@ the run folder). `--report` packs logs and the last run folder into one archive 
 | `LEONUESEN_HUD=0` | No MangoHud overlay |
 | `LEONUESEN_WARM=0` | No shader warm step before the start |
 | `LEONUESEN_LAT=1` | The renderer's latency trace in the run folder (`greenfield/tools/frec/frames.py`) |
+| `VICTORY_OWN_UPSCALER=0` | The title chooses its upscaler itself (default: its own, also on a Series S; the console's FidelityFX upscaler does not run here) |
 | `LEONUESEN_PROTON=<folder>`, `LEONUESEN_NO_UPDATE=1`, `LEONUESEN_DEBUG=1` | Proton folder, no update check, debug log level |
 
 Settings set in the environment win over the start window's at a start. The AppImage carries the BCPack format's
@@ -219,6 +220,7 @@ im `vk.log` und ein Screenshot im Lauf-Ordner). `--report` packt Logs und den le
 | `LEONUESEN_HUD=0` | Kein MangoHud-Overlay |
 | `LEONUESEN_WARM=0` | Keine Shader-Vorbereitung vor dem Start |
 | `LEONUESEN_LAT=1` | Die Latenz-Aufzeichnung des Renderers im Lauf-Ordner (`greenfield/tools/frec/frames.py`) |
+| `VICTORY_OWN_UPSCALER=0` | Der Titel wählt seinen Upscaler selbst (Standard: seinen eigenen, auch auf Series S; der FidelityFX-Upscaler der Konsole läuft hier nicht) |
 | `LEONUESEN_PROTON=<Ordner>`, `LEONUESEN_NO_UPDATE=1`, `LEONUESEN_DEBUG=1` | Proton-Ordner, keine Update-Prüfung, ausführliches Log |
 
 In der Umgebung gesetzte Einstellungen gelten beim Start vor denen des Startfensters. Die AppImage enthält die
