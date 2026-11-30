@@ -41,3 +41,17 @@ jobs:
         run: cargo test --locked -p frame -p vkback --lib && cargo test --locked -p vkback --test policy
       - name: Launcher
         run: bash packaging/appimage/test_launcher.sh
+
+  windows:
+    # The PE side builds as the release does, and the input module's tests
+    # (the launcher's F1 key) run.
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build victory.exe
+        run: cargo build --profile diag -p victory --features diagnostics --locked
+      - name: Input tests
+        run: cargo test --locked -p victory-hle --lib gameinput

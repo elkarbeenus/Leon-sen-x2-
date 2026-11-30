@@ -9,6 +9,8 @@
 #   dxil-probe                     DXIL -> SPIR-V (tools/build-dxil-probe.sh), its RUNPATH $ORIGIN/../lib
 #   libdxil-spirv-c-shared.so.N    dxil-spirv's library for dxil-probe, under its SONAME
 #   bcpack-tables.bin              the BCPack format's constant tables (VICTORY_BCPACK_TABLES)
+#   leonuesen-x2-menu              the start window and F1 menu (packaging/menu); without it the
+#                                  launcher asks with dialogs
 # Needs appimagetool on PATH or APPIMAGETOOL=<path>.
 set -euo pipefail
 parts="$1"; version="$2"; out="${3:-.}"
@@ -24,6 +26,12 @@ cp "$parts/victory.exe" "$dir/bin/"
 for f in translate-dir rect-gs vk-store dxil-probe; do cp "$parts/$f" "$dir/bin/$f"; chmod 755 "$dir/bin/$f"; done
 cp "$parts/libvkback_unix.so" "$parts"/libdxil-spirv-c-shared.so* "$dir/lib/"
 cp "$parts/bcpack-tables.bin" "$dir/share/"
+if [[ -f "$parts/leonuesen-x2-menu" ]]; then
+	cp "$parts/leonuesen-x2-menu" "$dir/bin/"
+	chmod 755 "$dir/bin/leonuesen-x2-menu"
+else
+	echo "note: no leonuesen-x2-menu in $parts; the launcher asks with dialogs" >&2
+fi
 cat >"$dir/leonuesen-x2.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application

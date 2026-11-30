@@ -1,0 +1,5 @@
+# The runner's stable Rust (the repository's own toolchain file pins the
+# Windows build's).
+[toolchain]
+channel = "stable"
+profile = "minimal"

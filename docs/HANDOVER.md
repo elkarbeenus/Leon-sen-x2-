@@ -1,8 +1,8 @@
-# Übergabe für neue Sitzungen (Stand 30.11.2026, v0.1.0-test.1)
+# Übergabe für neue Sitzungen (Stand 30.11.2026, v0.1.0-test.2)
 
 Leonuesen X2 = Fork von VKtory (vktory6/VKtory, direkter Vulkan-Renderer vkback + umem, Fork von VIctory) mit
-AppImage, Launcher und Updates, angepasst an die Karte des Besitzers: AMD RX 6600 (RDNA2, 8 GB), Intel i7-14700KF,
-Linux, Proton. Daneben läuft weiter **Leonuesen Dark** (elkarbeenus/Dark-Victory-RX6600-I714700KF-VI), die
+AppImage, Launcher und Updates, angepasst an die Karte des Besitzers. Sein Testrechner (Log 30.11.): SteamOS 3.9.5,
+Ryzen 7 5800X3D, RX 6600 XT-Klasse (Navi 23, 8 GB, PCIe x8), 31 GB RAM, Mesa 26.2-devel, **Resizable BAR aus**. Daneben läuft weiter **Leonuesen Dark** (elkarbeenus/Dark-Victory-RX6600-I714700KF-VI), die
 D3D12-Linie (vkd3d-proton). Ziel beider: native 30 fps stabil. Mit dem Besitzer immer auf Deutsch sprechen.
 
 ## Feste Regeln (immer einhalten)
@@ -50,6 +50,30 @@ D3D12-Linie (vkd3d-proton). Ziel beider: native 30 fps stabil. Mit dem Besitzer 
   Fenster höchstens 1600x900, Series X (vkback setzt Series X voraus), Protons eigener wineserver (kein View-Tree wie
   in Dark), kein `VICTORY_POOL_NO_ASSERT` (VKtory braucht es nicht), MangoHud wenn installiert.
 
+## Stand v0.1.0-test.2
+- **Series S für vkback** (Standard im Launcher): Die PE-Seite gibt die Konsole bei umems Init weiter (`OP_INIT` a4,
+  codes.rs), vkback-unix setzt damit `frame::tiling::set_series_s` (vorher fest `SERIES_S = false`: nur die
+  XOR-Tabellen von `SW_64KB_R_X` unterscheiden sich). Launcher: `victory.exe run ... --console series-s|series-x`
+  (`LEONUESEN_CONSOLE`). Auf Series S nutzt der Titel die FidelityFX-DLL der Konsole (Tabellen nur für 1920x1080
+  Ausgabe, Dark ffx.rs) → Bild 1080p lassen. Ungetestet auf vkback; Fallback Series X im F1-Menü.
+- **Startfenster und F1-Menü** (packaging/menu, egui, Look von Dark): Konsole, Bildgröße, Spielgrafik, Fenster,
+  MangoHud; menu.conf in ~/.config/leonuesen-x2; Umgebung gewinnt beim Start. F1: victory-hle gameinput
+  `launcher_key` schreibt `F1` in `VICTORY_LAUNCHER_KEYS` (Poll-Thread), der Launcher beobachtet die Datei. „Neu
+  starten“ = wineserver -k + Neustart-Schleife in `play()`. Ohne Fenster: kdialog/zenity.
+- **Resizable-BAR-Hinweis** im Startfenster (bzw. Dialog). Grund: umem nimmt für VRAM den Typ DEVICE_LOCAL|HOST_VISIBLE;
+  ohne ReBAR liegt der im 256-MB-Heap, `can_grow` (Budget − Nutzung ≥ Größe + 1 GiB) schlägt immer fehl → test.1-Log:
+  „VRAM full (0 MiB held)“, „vram 0 blocks 0 MB, gtt … 4,6 GB“. Alles über PCIe x8.
+- CI: zusätzlich Windows-Job (victory.exe + `cargo test -p victory-hle --lib gameinput`), Menü-Tests im Linux-Job.
+
+## Messung test.1 (30.11., Besitzer, Series X, 1080p, ReBAR aus, Proton 11.0)
+- Lief 9:40 min stabil. Erster Start: Shader live übersetzt (Zähler „Compiling shaders N/N+1“ = gefundene Shader).
+- Haus innen ~9,5-9,9 fps: 100-105 ms/Bild, davon 100-106 ms auf der GPU, Vorbereitung (Aufzeichnen) 40-55 ms,
+  ~4.700 Draws, ~3.700 Dispatches. Draußen 6,5-7,9 fps: 125-165 ms GPU, 8.000-11.600 Draws. MangoHud: GPU 98 %.
+  → GPU-gebunden. VRAM 7,0 GB, RAM 25,8 GB.
+- Renderer-Prüfungen: 32× „buffer view not on 4 bytes over no title memory“ (upstream bekannt, parity.md),
+  10× „lane branches stayed per lane“ (waterfall/descriptor; kann Licht/Schatten verfälschen; upstream prüfen).
+- Besitzer: „rendering nicht richtig“ (dunkler Innenraum) – Details offen.
+
 ## Stand v0.1.0-test.1
 - Code = VKtory main 8a3cb80 (inkl. PR #4: Deskriptoren bis 64 Byte für RDNA2, „bootet und rendert auf RX 6800“)
   + Packaging. Kein Eingriff in Renderer/HLE. Ungetestet auf RX 6600 / 8 GB.
@@ -59,17 +83,14 @@ D3D12-Linie (vkd3d-proton). Ziel beider: native 30 fps stabil. Mit dem Besitzer 
 - Dark zum Vergleich (gleiche Haus-Szene, RX 6600): 8-9 echte fps, Vorbereitung 82-86 ms.
 
 ## Offene Fragen und Plan
-1. test.1: Läuft es auf der RX 6600 mit dem Mesa des Besitzers? Fehlende Erweiterungen stehen im Log (System-Teil).
-   Erster Start übersetzt Shader live (Overlay), danach Warm-Schritt.
-2. VRAM 8 GB: `TITLE_VRAM_MAX` (victory-hle umem.rs) ist fest 3,5 GB für 16-GB-Karten. umem lässt 1 GB Luft und
-   weicht nach GTT aus, Texturen weichen ebenfalls nach GTT aus. Mit dem Log prüfen, ob/wo es ausweicht; ggf. den
-   Wert an die VRAM-Größe binden.
-3. Series S (weniger Speicher, kleinere Auflösung, in Dark validiert): vkback nimmt Series X an
-   (greenfield/frame/src/tiling.rs `SERIES_S = false`; die XOR-Tiling-Tabellen unterscheiden sich). Erst durchreichen
-   (Konsole von der PE-Seite an vkback), dann `--console series-s` mit dem Upscaler-Patch aus Dark
-   (victory-game KnownBuild patches) anbieten.
-4. View-Tree-wineserver aus Dark als A/B (Wine-Bug 60868, viele Views pro Bild).
-5. Messen wie Dark: Haus → Auto → fahren, Vergleich mit Dark test.35.
+1. test.2 messen: Series S gegen test.1 (Series X) an derselben Stelle; Bild prüfen (FidelityFX der Konsole).
+2. ReBAR: Besitzer schaltet es ggf. im BIOS an → dann liegt Titelspeicher im VRAM (bis 3,5 GB, 1 GB Luft).
+   Danach prüfen, ob 8 GB reichen oder `TITLE_VRAM_MAX` an die VRAM-Größe gebunden werden muss.
+3. Ohne ReBAR: GPU-only-Titelspeicher (Ansichten 0x800, `pool_view_gpu_only`) könnte in nicht-sichtbaren VRAM
+   (DEVICE_LOCAL ohne HOST_VISIBLE) – größerer umem-Umbau, erst messen, wie viel GPU-only ist (Log: „both“ überwiegt).
+4. F1-Menü erweitern: Einstellungen, die vkback live nehmen kann (z. B. VSync, Overlay-Details).
+5. View-Tree-wineserver aus Dark als A/B (Wine-Bug 60868).
+6. Die 10 „lane branches stayed per lane“-Programme mit upstream abgleichen (Übersetzer).
 
 ## Messungen
 - Noch keine auf der RX 6600.

@@ -9,18 +9,30 @@
 #   2. checks the GitHub releases of the repository it was built in for a
 #      newer AppImage and offers the update (download, SHA-256 check,
 #      replace, restart),
-#   3. asks once for the game folder and the title's executable (taken over
+#   3. shows its start window (bin/leonuesen-x2-menu --launcher): the game
+#      folder, Proton, the settings, the update; without a display or the
+#      window it asks with dialogs,
+#   4. asks once for the game folder and the title's executable (taken over
 #      from Leonuesen Dark's settings when they are there) and for the
 #      Proton to use, if there is more than one,
-#   4. translates the shaders earlier runs recorded (the shader store's warm
+#   5. translates the shaders earlier runs recorded (the shader store's warm
 #      step: seconds once it is filled, minutes after an update),
-#   5. starts the title, and at the end writes the frame rates of the run
-#      into the log.
+#   6. starts the title; F1 in its window opens the settings menu (the
+#      game goes on running; "Neu starten" starts it again with the new
+#      settings); at the end it writes the frame rates of the run into
+#      the log.
 #
 # Commands: (none) | --setup | --run | --update | --report | --log |
 #           --version | --help
 #   --setup asks again for the game folder and the Proton.
+#   --run starts the game without the start window and the update check.
 #   --report packs the logs and the last run's folder into one archive.
+# Settings (the start window and the F1 menu keep them in
+# ~/.config/leonuesen-x2/menu.conf; one set in the environment wins over
+# the file at a start): LEONUESEN_CONSOLE=series-s|series-x (the console
+# the title runs as; default series-s: less work for the card, less
+# memory), LEONUESEN_DISPLAY, LEONUESEN_FULLSCREEN, LEONUESEN_GRAPHICS,
+# LEONUESEN_HUD (below).
 # Environment: LEONUESEN_NO_UPDATE=1, LEONUESEN_DEBUG=1 (debug log level),
 #              LEONUESEN_PROTON=<Proton folder or its proton script>,
 #              LEONUESEN_REPO=<owner/repo>, LEONUESEN_NO_TERMINAL=1,
@@ -295,6 +307,7 @@ else
 	FIRST_START=1
 fi
 [[ -n "${LEONUESEN_PROTON:-}" ]] && PROTON="$LEONUESEN_PROTON"
+WINDOW_MAX_GIVEN="${VICTORY_WINDOW_MAX:-}"
 
 save_conf() {
 	{
@@ -330,6 +343,49 @@ take_over_dark() {
 	save_conf
 }
 
+# The settings of the start window and the F1 menu (menu.conf, KEY=VALUE).
+# One given in the environment at the start wins over the file (until a
+# restart from the menu, which takes the file's).
+MENU_CONF="$CONFIG_DIR/menu.conf"
+MENU_KEYS=(LEONUESEN_CONSOLE LEONUESEN_DISPLAY LEONUESEN_FULLSCREEN LEONUESEN_GRAPHICS LEONUESEN_HUD)
+MENU_FROM_ENV=" "
+for k in "${MENU_KEYS[@]}"; do [[ -n "${!k:-}" ]] && MENU_FROM_ENV+="$k "; done
+
+# The menu's value of $1: menu.conf's, else the current one.
+menu_value() {
+	local key="$1" line value="${!1:-}"
+	if [[ -f "$MENU_CONF" ]]; then
+		line="$(grep -E "^$key=" "$MENU_CONF" 2>/dev/null | tail -n 1)"
+		[[ -n "$line" ]] && value="${line#*=}"
+	fi
+	printf '%s' "$value"
+}
+
+menu_set() { # key value
+	local key="$1" value="$2" k
+	[[ " ${MENU_KEYS[*]} " == *" $key "* && "$value" =~ ^[A-Za-z0-9._-]*$ ]] || return 1
+	{
+		echo "# Leonuesen X2: settings of the start window and the F1 menu"
+		for k in "${MENU_KEYS[@]}"; do
+			if [[ "$k" == "$key" ]]; then echo "$k=$value"; else echo "$k=$(menu_value "$k")"; fi
+		done
+	} >"$MENU_CONF.part" && mv "$MENU_CONF.part" "$MENU_CONF"
+	log "menu: $key=${value:-(default)}"
+}
+
+# menu.conf into the environment (before each start).
+menu_apply() {
+	local k v shown=""
+	for k in "${MENU_KEYS[@]}"; do
+		if [[ "$MENU_FROM_ENV" == *" $k "* && -z "${LEONUESEN_RESTARTED:-}" ]]; then continue; fi
+		v="$(menu_value "$k")"
+		[[ "$v" =~ ^[A-Za-z0-9._-]*$ ]] || continue
+		if [[ -z "$v" ]]; then unset "$k"; else export "$k=$v"; fi
+	done
+	for k in "${MENU_KEYS[@]}"; do shown+=" $k=${!k:-}"; done
+	log "settings:$shown ($MENU_CONF; set in the environment at the start:${MENU_FROM_ENV% })"
+}
+
 # ---------------------------------------------------------------------------
 # System report
 
@@ -339,6 +395,7 @@ VK_NEEDED=(VK_KHR_external_memory_fd VK_EXT_external_memory_dma_buf VK_EXT_descr
 	VK_EXT_fragment_shader_interlock VK_KHR_shader_maximal_reconvergence VK_KHR_shader_quad_control
 	VK_EXT_conservative_rasterization VK_EXT_custom_border_color VK_EXT_memory_budget)
 
+REBAR=""
 system_report() {
 	section "$APP $(version_label "$VERSION")"
 	log "AppImage: ${APPIMAGE:-not run as AppImage ($HERE)}"
@@ -368,8 +425,10 @@ system_report() {
 		if [[ -r "$card/device/mem_info_vis_vram_total" ]]; then
 			vis=$(cat "$card/device/mem_info_vis_vram_total")
 			if ((vis * 10 >= vram * 9)); then
+				REBAR=on
 				log "gpu: $(basename "$card") Resizable BAR on"
 			else
+				REBAR=off
 				log "gpu: $(basename "$card") Resizable BAR off ($(awk -v b="$vis" 'BEGIN{printf "%.0f MB", b/1048576}') visible to the CPU); the renderer puts the title's write-combined heaps in VRAM, which the CPU then writes through that window"
 			fi
 		fi
@@ -722,10 +781,21 @@ run_title() {
 	else
 		export VICTORY_DISPLAY_MODE="${VICTORY_DISPLAY_MODE:-1920x1080}"
 	fi
-	if [[ -z "${LEONUESEN_FULLSCREEN:-}" ]]; then
-		export VICTORY_WINDOW_MAX="${VICTORY_WINDOW_MAX:-1600x900}"
+	if [[ "${LEONUESEN_FULLSCREEN:-0}" == 1 ]]; then
+		unset VICTORY_WINDOW_MAX
+	else
+		export VICTORY_WINDOW_MAX="${WINDOW_MAX_GIVEN:-1600x900}"
 	fi
 	log "display: the title is told ${VICTORY_DISPLAY_MODE:-3840x2160} (LEONUESEN_DISPLAY=4k: 3840x2160), a window of at most ${VICTORY_WINDOW_MAX:-the screen} (LEONUESEN_FULLSCREEN=1: the screen)"
+	# The console the title runs as (victory.exe run --console): Series S by
+	# default, the profile for 8 GB cards; the renderer takes its tiling
+	# tables from the same choice (umem's init).
+	local console=series-s
+	[[ "${LEONUESEN_CONSOLE:-series-s}" == series-x ]] && console=series-x
+	log "console: $console (LEONUESEN_CONSOLE=series-s|series-x; F1 menu: Konsole)"
+	# The console's FidelityFX upscaler DLL (Series S) has tables for a
+	# 1920x1080 output only (Leonuesen Dark, victory-hle ffx.rs).
+	[[ "$console" == series-s && -z "${VICTORY_DISPLAY_MODE:-}" ]] && log "note: Series S with a 3840x2160 display: the console's FidelityFX upscaler only has tables for 1920x1080; choose 1080p if the picture breaks"
 	log "run folder: $RUN (vk.log: the renderer's log, streamed below with 'vk|'; F9 in the game window marks a moment and saves a screenshot there)"
 	hud
 	local mem swap
@@ -739,8 +809,10 @@ run_title() {
 	: >"$RUN/vk.log"
 	tail -n +1 -F "$RUN/vk.log" 2>/dev/null > >(while IFS= read -r line; do printf '[%s] vk| %s\n' "$(date +%H:%M:%S)" "$line"; done | tee -a /dev/fd/9 >&2) &
 	local streamer=$! rc t0=$SECONDS
-	logged "$PROTON_DIR/files/bin/wine" "$BIN/victory.exe" run "$(winpath "$TITLE_EXE")" --execute
+	menu_watch_start
+	logged "$PROTON_DIR/files/bin/wine" "$BIN/victory.exe" run "$(winpath "$TITLE_EXE")" --execute --console "$console"
 	rc=$?
+	menu_watch_stop
 	"$PROTON_DIR/files/bin/wineserver" -k 2>/dev/null || true
 	sleep 1
 	kill "$streamer" 2>/dev/null
@@ -751,11 +823,157 @@ run_title() {
 	return "$rc"
 }
 
+# Starts the game, again as long as the F1 menu asks for a restart.
 play() {
-	graphics_preset
-	renderer_env
-	warm
-	run_title
+	while :; do
+		rm -f "$MENU_RESTART"
+		menu_apply
+		graphics_preset
+		renderer_env
+		warm
+		run_title
+		[[ -f "$MENU_RESTART" ]] || break
+		rm -f "$MENU_RESTART"
+		export LEONUESEN_RESTARTED=1
+		section "Restart from the F1 menu"
+	done
+}
+
+# ---------------------------------------------------------------------------
+# The start window and the F1 menu (bin/leonuesen-x2-menu): given the
+# settings, it prints "set KEY=VALUE" for each change and "action ...".
+
+MENU_BIN="$BIN/leonuesen-x2-menu"
+MENU_RESTART="$DATA_ROOT/run/restart"
+mkdir -p "$DATA_ROOT/run"
+
+# Runs the window with the settings and $@; the changes go into menu.conf,
+# the action into MENU_ACTION. False if it is not there or did not start.
+menu_run() {
+	local k out line kv
+	MENU_ACTION=""
+	[[ -x "$MENU_BIN" && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] || return 1
+	local -a args=(--version "$APP $(version_label "$VERSION")")
+	for k in "${MENU_KEYS[@]}"; do args+=("$k=$(menu_value "$k")"); done
+	# Through X like the game (under XWayland): there it is placed in the
+	# middle of the screen, which Wayland leaves to the desktop.
+	out="$(env -u WAYLAND_DISPLAY "$MENU_BIN" "${args[@]}" "$@" 2>>"$LOG_DIR/menu.log")" || {
+		log "menu: its window did not start (see $LOG_DIR/menu.log)"
+		return 1
+	}
+	while IFS= read -r line; do
+		case "$line" in
+		"set "*=*) kv="${line#set }"; menu_set "${kv%%=*}" "${kv#*=}" ;;
+		"action "*) MENU_ACTION="${line#action }" ;;
+		esac
+	done <<<"$out"
+	[[ -n "$MENU_ACTION" ]]
+}
+
+# Ends the game (the menu's restart and quit): every process of the prefix.
+menu_stop_game() {
+	WINEPREFIX="$PREFIX/pfx" "$PROTON_DIR/files/bin/wineserver" -k 2>/dev/null
+}
+
+# The F1 menu while the game runs; the simple menu (kdialog, zenity) when
+# the window cannot start.
+menu_show() {
+	if menu_run; then
+		log "menu: ${MENU_ACTION}"
+	else
+		local title="$APP - Einstellungen (F1)" con choice
+		local note="Das Spiel läuft weiter. Änderungen wirken nach „Spiel neu starten“."
+		con="$(menu_value LEONUESEN_CONSOLE)"
+		local -a items=(
+			console "Konsole: ${con:-series-s} (wechseln)"
+			restart "Spiel neu starten (übernimmt die Änderungen)"
+			quit "Spiel beenden"
+			back "Zurück zum Spiel"
+		)
+		if have kdialog; then
+			choice="$(kdialog --title "$title" --menu "$note" "${items[@]}" 2>/dev/null)" || choice=back
+		elif have zenity; then
+			choice="$(zenity --list --title "$title" --text "$note" --width 560 --height 320 \
+				--column id --column Einstellung --hide-column 1 --print-column 1 "${items[@]}" 2>/dev/null)" || choice=back
+		else
+			log "menu: neither the window nor kdialog/zenity can show"
+			return 0
+		fi
+		case "${choice:-back}" in
+		console)
+			if [[ "${con:-series-s}" == series-s ]]; then menu_set LEONUESEN_CONSOLE series-x; else menu_set LEONUESEN_CONSOLE series-s; fi
+			menu_show
+			return 0 ;;
+		*) MENU_ACTION="$choice" ;;
+		esac
+	fi
+	case "$MENU_ACTION" in
+	restart) : >"$MENU_RESTART"; menu_stop_game ;;
+	quit) menu_stop_game ;;
+	esac
+}
+
+# Watches the keys file the game writes F1 into (VICTORY_LAUNCHER_KEYS,
+# victory-hle gameinput) while it runs.
+MENU_WATCH=""
+menu_watch_start() {
+	local keys="$DATA_ROOT/run/keys-$$"
+	: >"$keys"
+	export VICTORY_LAUNCHER_KEYS
+	VICTORY_LAUNCHER_KEYS="$(winpath "$keys")"
+	(
+		local closed=0 now
+		tail -n 0 -F "$keys" 2>/dev/null | while IFS= read -r key; do
+			[[ "$key" == F1* ]] || continue
+			# F1 again while the menu was open (or the key that closed it)
+			# does not open it once more.
+			now=$(date +%s%N)
+			((now - closed > 1500000000)) || continue
+			log "menu: F1 pressed in the game"
+			menu_show
+			closed=$(date +%s%N)
+		done
+	) &
+	MENU_WATCH=$!
+	log "F1 in the game's window: the settings menu"
+}
+menu_watch_stop() {
+	[[ -n "$MENU_WATCH" ]] || return 0
+	pkill -P "$MENU_WATCH" 2>/dev/null
+	kill "$MENU_WATCH" 2>/dev/null
+	wait "$MENU_WATCH" 2>/dev/null
+	MENU_WATCH=""
+	rm -f "$DATA_ROOT/run/keys-$$"
+}
+
+# Resizable BAR off: said once per start in a dialog when there is no start
+# window (the window shows it itself).
+rebar_notice() {
+	[[ "$REBAR" == off ]] || return 0
+	ui_info "Resizable BAR ist aus.\n\nDer Vulkan-Renderer legt den Spielspeicher, den die Grafikkarte ständig liest, in den VRAM - aber nur, wenn der Prozessor den ganzen VRAM sehen kann. Ohne Resizable BAR liegt alles im RAM, und die Karte holt es über den PCIe-Bus.\n\nEinschalten im BIOS: „Above 4G Decoding“ und „Re-Size BAR Support“ (CSM aus).\n\nResizable BAR is off: the title's memory stays in system RAM. Turn on 'Above 4G Decoding' and 'Re-Size BAR Support' in the BIOS."
+}
+
+# The start window until it says play or quit; false for quit.
+start_window() {
+	local update=""
+	find_update && update="$(version_label "$UPDATE_TAG")"
+	while :; do
+		if ! menu_run --launcher "GAME_DIR=$GAME_DIR" "TITLE_EXE=$TITLE_EXE" "PROTON=$PROTON" "REBAR=$REBAR" "UPDATE=$update"; then
+			# No window: the dialogs of test.1.
+			[[ -n "$update" ]] && check_update
+			rebar_notice
+			return 0
+		fi
+		log "start window: $MENU_ACTION"
+		case "$MENU_ACTION" in
+		play) return 0 ;;
+		update) do_update "$UPDATE_TAG" "$UPDATE_URL" "$UPDATE_SUM" ;;
+		folder) setup_game force ;;
+		proton) setup_proton force ;;
+		logs) (xdg-open "$LOG_DIR" >/dev/null 2>&1 &) ;;
+		*) return 1 ;;
+		esac
+	done
 }
 
 # ---------------------------------------------------------------------------
@@ -775,7 +993,7 @@ main() {
 	--setup) setup_proton force; setup_game force ;;
 	--run) setup_proton; setup_game; play ;;
 	"")
-		check_update
+		start_window || { log "start window: quit"; publish_log; exit 0; }
 		setup_proton
 		setup_game
 		play

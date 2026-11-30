@@ -5,7 +5,7 @@
 Leonuesen X2 runs an Xbox Series title on Linux under Proton with a **direct Vulkan renderer**. It is a fork of
 [VKtory](https://github.com/vktory6/VKtory), which is a fork of [VIctory](https://github.com/Marvisak/VIctory)
 (see [CREDITS.md](CREDITS.md)). It adds an AppImage with a launcher and in-app updates, and adapts the renderer to
-smaller cards: the development machine is an AMD RX 6600 (RDNA2, 8 GB) with an Intel i7-14700KF.
+smaller cards: it is developed for an AMD RX 6600-class card (RDNA2, 8 GB) on SteamOS.
 
 This is a port of the title's platform layer, not an emulator. The title's own x64 code runs natively; the project
 supplies a loader, the console's system libraries, and a renderer that runs the title's GPU work on a PC card.
@@ -53,8 +53,20 @@ no game files, shaders, captures, saves or data tables ([docs/asset-policy.md](d
 1. Download `Leonuesen-X2-x86_64.AppImage` from the [releases](../../releases), make it executable, start it.
 2. The first start takes over the game folder and saves of Leonuesen Dark (the D3D12 line), if it is installed,
    as a copy; otherwise it asks for the game folder. With more than one Proton it asks which one to use.
-3. Each start checks for a newer release and offers the update (download, SHA-256 check, restart). Settings,
-   saves, shaders and logs stay.
+3. The start window shows the game folder, Proton, the settings and a newer release if there is one (download,
+   SHA-256 check, restart; settings, saves, shaders and logs stay). **F1** in the game's window opens the same
+   settings while the game runs; "Neu starten" starts the game again with them.
+4. **Resizable BAR** should be on (BIOS: "Above 4G Decoding" and "Re-Size BAR Support", CSM off). The renderer puts
+   the title memory the card reads all the time into VRAM only when the CPU can see all of it; without it everything
+   stays in system RAM and the card fetches it over PCIe. The launcher says which it is.
+
+| Setting (start window, F1) | Choices |
+|---|---|
+| Console | **Series S** (default: less work for the card, less memory) or Series X (the full picture) |
+| Picture size for the title | **1080p** (default) or 4K |
+| Title graphics | **Minimal** (default: fewer distant objects and grass), Low, as the title has them |
+| Window | **Window** of at most 1600x900, or fullscreen |
+| Performance overlay | MangoHud **on** (default) or off |
 
 Logs: `~/.local/share/leonuesen-x2/logs` (also linked next to the AppImage as `Leonuesen-X2-master.log` and
 `Leonuesen-X2-logs/`). Each start writes a master log and a run folder with the renderer's `vk.log`; the end of the
@@ -65,11 +77,12 @@ the run folder). `--report` packs logs and the last run folder into one archive 
 |---|---|
 | (none) | Update check, then the game |
 | `--setup` | Choose the game folder and Proton again |
-| `--run` | The game without the update check |
+| `--run` | The game without the start window and the update check |
 | `--update`, `--report`, `--log`, `--version` | Update only, report archive, show the last log, version |
 
 | Environment | Effect |
 |---|---|
+| `LEONUESEN_CONSOLE=series-s\|series-x` | The console the title runs as (default Series S) |
 | `LEONUESEN_DISPLAY=4k` | The title is told a 3840x2160 display (default 1920x1080) |
 | `LEONUESEN_FULLSCREEN=1` | The window as large as the screen (default at most 1600x900) |
 | `LEONUESEN_GRAPHICS=maximal\|performance\|game` | The title's own graphics settings (default `maximal`: fewer distant objects, no motion blur) |
@@ -78,8 +91,9 @@ the run folder). `--report` packs logs and the last run folder into one archive 
 | `LEONUESEN_LAT=1` | The renderer's latency trace in the run folder (`greenfield/tools/frec/frames.py`) |
 | `LEONUESEN_PROTON=<folder>`, `LEONUESEN_NO_UPDATE=1`, `LEONUESEN_DEBUG=1` | Proton folder, no update check, debug log level |
 
-The AppImage carries the BCPack format's constant tables as VIctory ships them (VIctory's `docs/asset-policy.md`,
-"The one exception"); this repository does not.
+Settings set in the environment win over the start window's at a start. The AppImage carries the BCPack format's
+constant tables as VIctory ships them (VIctory's `docs/asset-policy.md`, "The one exception"); this repository does
+not.
 
 ## Building
 
@@ -119,8 +133,8 @@ GPL-3.0-or-later, as VIctory and VKtory. See [LICENSE](LICENSE); contributors ar
 Leonuesen X2 startet einen Xbox-Series-Titel unter Linux mit Proton und einem **direkten Vulkan-Renderer**. Es ist
 ein Fork von [VKtory](https://github.com/vktory6/VKtory), das selbst ein Fork von
 [VIctory](https://github.com/Marvisak/VIctory) ist (siehe [CREDITS.md](CREDITS.md)). Dazu kommen eine AppImage mit
-Launcher und Updates im Programm sowie Anpassungen an kleinere Grafikkarten: Entwickelt wird auf einer AMD RX 6600
-(RDNA2, 8 GB) mit einem Intel i7-14700KF.
+Launcher und Updates im Programm sowie Anpassungen an kleinere Grafikkarten: Entwickelt wird für eine Karte der Klasse
+AMD RX 6600 (RDNA2, 8 GB) unter SteamOS.
 
 Das ist eine Portierung der Plattformschicht des Titels, kein Emulator. Der x64-Code des Titels läuft direkt; das
 Projekt liefert einen Loader, die Systembibliotheken der Konsole und einen Renderer, der die Grafikarbeit des Titels
@@ -169,8 +183,20 @@ Spieldateien, Shader, Mitschnitte, Spielstände oder Datentabellen ([docs/asset-
 1. `Leonuesen-X2-x86_64.AppImage` unter [Releases](../../releases) herunterladen, ausführbar machen, starten.
 2. Der erste Start übernimmt Spielordner und Spielstände von Leonuesen Dark (der D3D12-Linie) als Kopie, wenn es
    installiert ist; sonst fragt er nach dem Spielordner. Bei mehreren Proton-Versionen fragt er, welche.
-3. Jeder Start sucht nach einem neueren Release und bietet das Update an (Download, SHA-256-Prüfung, Neustart).
-   Einstellungen, Spielstände, Shader und Logs bleiben.
+3. Das Startfenster zeigt Spielordner, Proton, die Einstellungen und ein neueres Release, wenn es eins gibt
+   (Download, SHA-256-Prüfung, Neustart; Einstellungen, Spielstände, Shader und Logs bleiben). **F1** im Spielfenster
+   öffnet dieselben Einstellungen, während das Spiel läuft; „Neu starten“ startet es mit ihnen neu.
+4. **Resizable BAR** sollte an sein (BIOS: „Above 4G Decoding“ und „Re-Size BAR Support“, CSM aus). Der Renderer legt
+   den Spielspeicher, den die Karte ständig liest, nur dann in den VRAM, wenn der Prozessor den ganzen VRAM sehen
+   kann; sonst bleibt alles im RAM und die Karte holt es über PCIe. Der Launcher sagt, was bei dir gilt.
+
+| Einstellung (Startfenster, F1) | Auswahl |
+|---|---|
+| Konsole | **Series S** (Standard: weniger Last für die Karte, weniger Speicher) oder Series X (volle Grafik) |
+| Bildgröße fürs Spiel | **1080p** (Standard) oder 4K |
+| Spielgrafik | **Minimal** (Standard: weniger ferne Objekte und Gras), Niedrig, wie im Spiel |
+| Fenster | **Fenster** bis 1600x900 oder Vollbild |
+| Leistungsanzeige | MangoHud **an** (Standard) oder aus |
 
 Logs: `~/.local/share/leonuesen-x2/logs` (auch neben der AppImage verlinkt als `Leonuesen-X2-master.log` und
 `Leonuesen-X2-logs/`). Jeder Start schreibt ein Master-Log und einen Lauf-Ordner mit dem `vk.log` des Renderers;
@@ -181,11 +207,12 @@ im `vk.log` und ein Screenshot im Lauf-Ordner). `--report` packt Logs und den le
 |---|---|
 | (keiner) | Update-Prüfung, dann das Spiel |
 | `--setup` | Spielordner und Proton neu wählen |
-| `--run` | Das Spiel ohne Update-Prüfung |
+| `--run` | Das Spiel ohne Startfenster und Update-Prüfung |
 | `--update`, `--report`, `--log`, `--version` | Nur Update, Bericht-Archiv, letztes Log zeigen, Version |
 
 | Umgebung | Wirkung |
 |---|---|
+| `LEONUESEN_CONSOLE=series-s\|series-x` | Die Konsole, als die der Titel läuft (Standard Series S) |
 | `LEONUESEN_DISPLAY=4k` | Dem Titel wird ein Bildschirm mit 3840x2160 gemeldet (Standard 1920x1080) |
 | `LEONUESEN_FULLSCREEN=1` | Das Fenster so groß wie der Bildschirm (Standard höchstens 1600x900) |
 | `LEONUESEN_GRAPHICS=maximal\|performance\|game` | Die Grafikeinstellungen des Titels (Standard `maximal`: weniger ferne Objekte, keine Bewegungsunschärfe) |
@@ -194,7 +221,8 @@ im `vk.log` und ein Screenshot im Lauf-Ordner). `--report` packt Logs und den le
 | `LEONUESEN_LAT=1` | Die Latenz-Aufzeichnung des Renderers im Lauf-Ordner (`greenfield/tools/frec/frames.py`) |
 | `LEONUESEN_PROTON=<Ordner>`, `LEONUESEN_NO_UPDATE=1`, `LEONUESEN_DEBUG=1` | Proton-Ordner, keine Update-Prüfung, ausführliches Log |
 
-Die AppImage enthält die festen Tabellen des BCPack-Formats so, wie VIctory sie mitliefert (VIctorys
+In der Umgebung gesetzte Einstellungen gelten beim Start vor denen des Startfensters. Die AppImage enthält die
+festen Tabellen des BCPack-Formats so, wie VIctory sie mitliefert (VIctorys
 `docs/asset-policy.md`, „The one exception“); dieses Repository enthält sie nicht.
 
 ## Bauen
