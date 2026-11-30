@@ -1,0 +1,188 @@
+name: AppImage
+
+# Builds everything a run needs (as tools/build.sh and tools/build-dxil-probe.sh
+# do) and packs it with the launcher into Leonuesen-X2-x86_64.AppImage. A tag
+# (v1.2.3 or v1.2.3-test.N), or a push to the branch release/v1.2.3 (or
+# release/v1.2.3-test.N), also publishes a GitHub release with that tag,
+# which the launcher's updater reads.
+on:
+  push:
+    tags: ['v*']
+    branches: ['release/v*']
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/appimage.yml'
+
+permissions:
+  contents: write
+
+env:
+  # The dxil-spirv commit vkback's translations are tested with
+  # (tools/build-dxil-probe.sh, DXIL_SPIRV_COMMIT).
+  DXIL_SPIRV_COMMIT: b540c8a2484eecc7c2155994c806bbd8a8706f41
+  # The BCPack format's constant tables, as Leonuesen Dark (the D3D12 line)
+  # carries them (crates/victory-formats/src/bcpack-tables.bin there, from
+  # VIctory, docs/asset-policy.md "The one exception"). Not part of this
+  # repository; fetched at this commit and checked by its hash.
+  BCPACK_TABLES_URL: https://raw.githubusercontent.com/elkarbeenus/Dark-Victory-RX6600-I714700KF-VI/2ab384add02cdaf949bb59737510b928bb67ae54/crates/victory-formats/src/bcpack-tables.bin
+  BCPACK_TABLES_SHA256: 1f1d4760419202bb5672f0c428ce51e456b5d08fbaec8f371d043fd94e01c36b
+
+jobs:
+  windows:
+    # victory.exe, the PE side: the diagnostics build tools/build.sh makes
+    # (profile diag, feature diagnostics), here with the MSVC toolchain.
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build victory.exe
+        run: cargo build --profile diag -p victory --features diagnostics --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pe
+          path: target/diag/victory.exe
+
+  linux:
+    # The Linux side: the renderer library, the translator, the shader store
+    # tool and dxil-probe. Debian 12's C library (2.36) is older than
+    # SteamOS's, so the binaries run there.
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    timeout-minutes: 90
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl git build-essential cmake ninja-build glslc pkg-config python3 >/dev/null
+      - uses: actions/checkout@v5
+      - name: Rust
+        run: |
+          git config --global --add safe.directory '*'
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+          "$HOME/.cargo/bin/rustc" --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            greenfield/wine -> target
+            greenfield -> target
+            greenfield/vkback/translate -> target
+      - name: Renderer library (vkback + umem)
+        working-directory: greenfield/wine
+        run: cargo build --release -p vkback-unix --locked
+      - name: Shader store tool
+        working-directory: greenfield
+        run: cargo build --release -p vkback --bin vk-store --locked
+      - name: Translator
+        working-directory: greenfield/vkback/translate
+        run: cargo build --release --bins --locked
+      - name: dxil-spirv and dxil-probe
+        run: |
+          git init -q deps/dxil-spirv
+          git -C deps/dxil-spirv fetch -q --depth 1 https://github.com/HansKristian-Work/dxil-spirv.git "$DXIL_SPIRV_COMMIT"
+          git -C deps/dxil-spirv checkout -q FETCH_HEAD
+          git -C deps/dxil-spirv submodule update -q --init --recursive --depth 1
+          cmake -S deps/dxil-spirv -B deps/dxil-spirv/build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+          cmake --build deps/dxil-spirv/build --parallel "$(nproc)"
+          g++ -O2 -std=c++17 greenfield/vkback/tools/probe.cpp -Ideps/dxil-spirv -Ldeps/dxil-spirv/build \
+            -ldxil-spirv-c-shared -Wl,-rpath,'$ORIGIN/../lib' -o dxil-probe
+          readelf -d dxil-probe | grep -E 'NEEDED|RUNPATH|RPATH'
+      - name: BCPack tables
+        run: |
+          curl -fsSL -o bcpack-tables.bin "$BCPACK_TABLES_URL"
+          echo "$BCPACK_TABLES_SHA256  bcpack-tables.bin" | sha256sum -c -
+      - name: Collect
+        run: |
+          mkdir -p parts
+          cp greenfield/wine/target/release/libvkback_unix.so parts/
+          cp greenfield/target/release/vk-store parts/
+          cp greenfield/vkback/translate/target/release/translate-dir greenfield/vkback/translate/target/release/rect-gs parts/
+          cp dxil-probe bcpack-tables.bin parts/
+          cp -L "$(find deps/dxil-spirv/build -maxdepth 1 -name 'libdxil-spirv-c-shared.so*' | sort | head -n 1)" parts/libdxil-spirv-c-shared.so
+          git log --oneline -1 > parts/commit.txt
+          ls -la parts
+          for f in parts/libvkback_unix.so parts/vk-store parts/translate-dir parts/dxil-probe parts/libdxil-spirv-c-shared.so; do
+            echo "$f: glibc $(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: parts/
+
+  appimage:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: pe
+          path: parts
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: parts
+      - name: Version
+        id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            v="${GITHUB_REF#refs/tags/}"
+          elif [[ "$GITHUB_REF" == refs/heads/release/v* ]]; then
+            v="${GITHUB_REF#refs/heads/release/}"
+          else
+            base="$(git describe --tags --abbrev=0 2>/dev/null || echo v0.1.0)"
+            v="${base}-dev.${GITHUB_RUN_NUMBER}+$(git rev-parse --short HEAD)"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Version: $v"
+      - name: Launcher tests
+        run: bash packaging/appimage/test_launcher.sh
+      - name: appimagetool
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libfuse2
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+      - name: Pack
+        run: APPIMAGETOOL="$PWD/appimagetool" packaging/appimage/build.sh parts "${{ steps.v.outputs.version }}" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Leonuesen-X2-AppImage
+          path: dist/*
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.version }}
+        run: |
+          title="$TAG"; notes="Leonuesen X2 $TAG"
+          if [[ "$TAG" == *-test.* ]]; then
+            title="$TAG (test build)"
+            printf -v notes '**Test build** – may be replaced by a later build.\n\nLeonuesen X2 %s (%s)' "$TAG" "${GITHUB_SHA:0:7}"
+          fi
+          files=(dist/Leonuesen-X2-x86_64.AppImage dist/Leonuesen-X2-x86_64.AppImage.sha256)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" --title "$title" --notes "$notes"
+          fi
+      - name: Replace older test builds of the same version
+        if: (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/v')) && contains(steps.v.outputs.version, '-test.')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.version }}
+        run: |
+          base="${TAG%-test.*}"
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r old; do
+            if [[ "$old" == "$base"-test.* && "$old" != "$TAG" ]]; then
+              echo "replacing $old with $TAG"
+              gh release delete "$old" --cleanup-tag --yes
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/release/$old" 2>/dev/null || true
+            fi
+          done

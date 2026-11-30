@@ -1,0 +1,43 @@
+name: CI
+
+# The tests that need no GPU and no title (README "Building"): the pure
+# crates and the asset policy, the renderer's library tests and its switch
+# policy, and the launcher's tests. GPU tests and the translator's on-card
+# tests need the card and stay with local runs.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    timeout-minutes: 90
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl git build-essential cmake ninja-build glslc pkg-config python3 >/dev/null
+      - uses: actions/checkout@v5
+      - name: Rust
+        run: |
+          git config --global --add safe.directory '*'
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            greenfield -> target
+      - name: Asset policy
+        run: cargo xtask policy
+      - name: Pure crates
+        run: cargo test --locked -p victory-shader -p victory-formats -p victory-core -p xtask
+      - name: Renderer library tests and switch policy
+        working-directory: greenfield
+        run: cargo test --locked -p frame -p vkback --lib && cargo test --locked -p vkback --test policy
+      - name: Launcher
+        run: bash packaging/appimage/test_launcher.sh
