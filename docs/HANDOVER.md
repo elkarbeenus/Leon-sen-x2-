@@ -63,7 +63,7 @@ D3D12-Linie (vkd3d-proton). Ziel beider: native 30 fps stabil. Mit dem Besitzer 
 - **Resizable-BAR-Hinweis** im Startfenster (bzw. Dialog). Grund: umem nimmt für VRAM den Typ DEVICE_LOCAL|HOST_VISIBLE;
   ohne ReBAR liegt der im 256-MB-Heap, `can_grow` (Budget − Nutzung ≥ Größe + 1 GiB) schlägt immer fehl → test.1-Log:
   „VRAM full (0 MiB held)“, „vram 0 blocks 0 MB, gtt … 4,6 GB“. Alles über PCIe x8.
-- CI: zusätzlich Windows-Job (victory.exe + `cargo test -p victory-hle --lib gameinput`), Menü-Tests im Linux-Job.
+- CI: zusätzlich Windows-Job (victory.exe + `cargo test -p victory-hle --features diagnostics --lib gameinput`; ohne das Feature baut victory-gpu im Testmodus nicht, upstream), Menü-Tests im Linux-Job.
 
 ## Messung test.1 (30.11., Besitzer, Series X, 1080p, ReBAR aus, Proton 11.0)
 - Lief 9:40 min stabil. Erster Start: Shader live übersetzt (Zähler „Compiling shaders N/N+1“ = gefundene Shader).

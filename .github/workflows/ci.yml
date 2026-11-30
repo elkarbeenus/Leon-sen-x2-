@@ -54,4 +54,4 @@ jobs:
       - name: Build victory.exe
         run: cargo build --profile diag -p victory --features diagnostics --locked
       - name: Input tests
-        run: cargo test --locked -p victory-hle --lib gameinput
+        run: cargo test --locked -p victory-hle --features diagnostics --lib gameinput
