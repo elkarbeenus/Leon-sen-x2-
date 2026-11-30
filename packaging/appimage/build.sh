@@ -7,7 +7,7 @@
 #   translate-dir, rect-gs         the shader translator (rect-gs must lie beside translate-dir)
 #   vk-store                       the shader store tool (the launcher's warm step)
 #   dxil-probe                     DXIL -> SPIR-V (tools/build-dxil-probe.sh), its RUNPATH $ORIGIN/../lib
-#   libdxil-spirv-c-shared.so      dxil-spirv's library for dxil-probe
+#   libdxil-spirv-c-shared.so.N    dxil-spirv's library for dxil-probe, under its SONAME
 #   bcpack-tables.bin              the BCPack format's constant tables (VICTORY_BCPACK_TABLES)
 # Needs appimagetool on PATH or APPIMAGETOOL=<path>.
 set -euo pipefail
@@ -16,12 +16,13 @@ here="$(cd "$(dirname "$0")" && pwd)"
 dir="$(mktemp -d)/LeonuesenX2.AppDir"
 mkdir -p "$dir/bin" "$dir/lib" "$dir/share"
 need() { [[ -f "$parts/$1" ]] || { echo "missing part: $parts/$1" >&2; exit 1; }; }
-for f in victory.exe libvkback_unix.so translate-dir rect-gs vk-store dxil-probe libdxil-spirv-c-shared.so bcpack-tables.bin; do need "$f"; done
+for f in victory.exe libvkback_unix.so translate-dir rect-gs vk-store dxil-probe bcpack-tables.bin; do need "$f"; done
+compgen -G "$parts/libdxil-spirv-c-shared.so*" >/dev/null || { echo "missing part: $parts/libdxil-spirv-c-shared.so*" >&2; exit 1; }
 cp "$here/AppRun.sh" "$dir/AppRun"
 chmod 755 "$dir/AppRun"
 cp "$parts/victory.exe" "$dir/bin/"
 for f in translate-dir rect-gs vk-store dxil-probe; do cp "$parts/$f" "$dir/bin/$f"; chmod 755 "$dir/bin/$f"; done
-cp "$parts/libvkback_unix.so" "$parts/libdxil-spirv-c-shared.so" "$dir/lib/"
+cp "$parts/libvkback_unix.so" "$parts"/libdxil-spirv-c-shared.so* "$dir/lib/"
 cp "$parts/bcpack-tables.bin" "$dir/share/"
 cat >"$dir/leonuesen-x2.desktop" <<'DESKTOP'
 [Desktop Entry]

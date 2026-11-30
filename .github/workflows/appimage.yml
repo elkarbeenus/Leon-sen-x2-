@@ -103,10 +103,12 @@ jobs:
           cp greenfield/target/release/vk-store parts/
           cp greenfield/vkback/translate/target/release/translate-dir greenfield/vkback/translate/target/release/rect-gs parts/
           cp dxil-probe bcpack-tables.bin parts/
-          cp -L "$(find deps/dxil-spirv/build -maxdepth 1 -name 'libdxil-spirv-c-shared.so*' | sort | head -n 1)" parts/libdxil-spirv-c-shared.so
+          # Under the name dxil-probe asks for (its SONAME, libdxil-spirv-c-shared.so.2).
+          soname="$(readelf -d deps/dxil-spirv/build/libdxil-spirv-c-shared.so | sed -n 's/.*SONAME.*\[\(.*\)\].*/\1/p')"
+          cp -L deps/dxil-spirv/build/libdxil-spirv-c-shared.so "parts/${soname:-libdxil-spirv-c-shared.so}"
           git log --oneline -1 > parts/commit.txt
           ls -la parts
-          for f in parts/libvkback_unix.so parts/vk-store parts/translate-dir parts/dxil-probe parts/libdxil-spirv-c-shared.so; do
+          for f in parts/libvkback_unix.so parts/vk-store parts/translate-dir parts/dxil-probe parts/libdxil-spirv-c-shared.so*; do
             echo "$f: glibc $(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)"
           done
       - uses: actions/upload-artifact@v4
