@@ -7,6 +7,13 @@ greenfield/umem-game (`VICTORY_UMEM=1`).
 
 ## Current state (2026-11-27)
 
+- *2026-11-30 (Leonuesen X2 test.1, RDNA2 8 GB, Resizable BAR off):* umem's VRAM kind takes the memory type
+  DEVICE_LOCAL|HOST_VISIBLE|HOST_COHERENT (lib.rs `types[0]`). Without Resizable BAR that type is in the 256 MB
+  CPU-visible heap, so `can_grow` (budget minus usage at least size plus the 1 GiB headroom) never holds: "VRAM full
+  (0 MiB held)" from the first commit, "vram 0 blocks 0 MB" and all title memory (4.6 GB) in GTT. The card read it
+  over PCIe x8; the world ran at 100-165 ms of GPU time a frame (Series X, 1080p). Title memory in VRAM needs
+  Resizable BAR (the CPU writes it through its mapping); the launcher says so at start.
+
 - *2026-11-29 (prison30):* the title VRAM cap is 3 GiB (was 1): the 0x2404 heaps (2,199 MB) are in VRAM with the
   write-combined pool allocation; prison GPU busy -5.6 to -6.5 ms a present. Every pool chunk in VRAM never reached the
   world (CPU reads through the cached views at load). VRAM breakdown of the cell and runs: prison30.md.

@@ -194,10 +194,25 @@ pub fn xor_detile() -> bool {
     *ON.get_or_init(|| std::env::var("VKB_XOR_DETILE").map_or(true, |v| v != "0"))
 }
 
-/// Not proven: vkback assumes a Series X. The PE side picks the console (victory-gpu
-/// `console::current`), and the Series S tables differ; plumb it through when vkback runs a
-/// Series S.
-const SERIES_S: bool = false;
+/// Which console's pipe configuration the `SW_64KB_R_X` equation takes (victory_formats::xor: the
+/// Series S tables differ). The PE side picks the console (victory-gpu `console::current`, the
+/// `--console` argument) and tells the unix side once, at umem's init (`OP_INIT` a4, vkback-unix
+/// `init`), before the title makes its first texture; Series X unless told. The Series S tables
+/// (8 pipes / 4 packers) come from AMD addrlib like the Series X ones and are checked against every
+/// address addrlib emits (victory_formats::xor tests, both consoles); not yet proven by a Series S run
+/// of vkback (Leonuesen X2 test.2, 2026-11-30, an RDNA2 card): what would prove it is a Series S run
+/// whose `SW_64KB_R_X` textures that fill from title memory look right.
+static SERIES_S: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Called once by vkback-unix's `init`, before any layout is made.
+pub fn set_series_s(on: bool) {
+    SERIES_S.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether layouts take the Series S tables ([`set_series_s`]).
+pub fn series_s() -> bool {
+    SERIES_S.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// Micro tile (256 bytes) patterns by log2 of the element size: for each
 /// address bit, the element coordinate bit it takes (`x0`, `y1`, `z0`...),
@@ -521,7 +536,7 @@ impl Layout {
         // layout's, or the two disagree on the block shape (rule 3: refuse, not guess).
         let size = slice_size * u64::from(slices);
         let xor = (d.swizzle == Swizzle::SW_64KB_R_X && d.dimension == Dimension::Tex2d && d.depth == 1 && d.mips == 1 && d.samples == 1 && d.block == 1 && xor_detile())
-            .then(|| victory_formats::xor::RenderXor::new(SERIES_S, d.element_bytes, d.width, d.height))
+            .then(|| victory_formats::xor::RenderXor::new(series_s(), d.element_bytes, d.width, d.height))
             .flatten()
             .filter(|x| x.size() == size && [x.block[0], x.block[1]] == [block[0], block[1]] && mips.first().is_some_and(|m| m.pitch == x.pitch && m.offset == 0));
         Layout {

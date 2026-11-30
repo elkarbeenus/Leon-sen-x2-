@@ -165,12 +165,14 @@ fn load() -> Option<Client> {
         // objects was cut where the first ends (vk39: 1.26M views over 4 MiB cut); it cost nothing (vk51 16.3 fps
         // against vk34 16.0 fps, geometry.md, round 4).
         init.a[1] = TITLE_VRAM_MAX;
+        // The console the title runs as: vkback-unix takes its tiling tables (codes.rs `OP_INIT` a4).
+        init.a[4] = u64::from(crate::console::current() == crate::console::Console::SeriesS);
         let st = victory_gpu::unixgate::dispatch(c.dispatch, c.funcs, OP_INIT, (&raw mut init).cast());
         if st != 0 || init.ret != 0 {
             tracing::warn!(status = st, ret = init.ret, error = %last_error(&c), "umem: init failed");
             return None;
         }
-        tracing::info!(%so, capture_replay = init.o[1], device_bias = %format!("{:#x}", init.o[0]), "umem: on (title GPU memory placed by umem by its attributes, VRAM title memory at most {} MiB)", TITLE_VRAM_MAX / MIB);
+        tracing::info!(%so, capture_replay = init.o[1], device_bias = %format!("{:#x}", init.o[0]), console = crate::console::current().name(), "umem: on (title GPU memory placed by umem by its attributes, VRAM title memory at most {} MiB)", TITLE_VRAM_MAX / MIB);
         std::thread::Builder::new().name("umem-summary".into()).spawn(summary).ok();
         super::cpuprobe::start();
         Some(c)

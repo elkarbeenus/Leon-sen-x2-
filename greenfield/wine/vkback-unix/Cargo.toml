@@ -12,3 +12,4 @@ libc = "=0.2.191"
 ash = "=0.38.0"
 umem = { path = "../../umem" }
 vkback = { path = "../../vkback" }
+frame = { path = "../../frame" }

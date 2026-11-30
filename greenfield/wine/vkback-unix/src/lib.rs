@@ -120,6 +120,9 @@ extern "C" fn init(args: *mut c_void) -> i32 {
         // perf (`perf record -t <tid>`) needs the process dumpable: ptrace's read check.
         unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 1, 0, 0, 0) };
     }
+    // The console the PE side runs the title as (`OP_INIT` a4): its tiling tables, before any texture.
+    frame::tiling::set_series_s(c.a[4] == 1);
+    eprintln!("vkback: console {} (tiling tables)", if c.a[4] == 1 { "Xbox Series S" } else { "Xbox Series X" });
     let mut cfg = Config::default();
     // vkback renders on this device: every feature, and the surface extensions.
     cfg.full_features = true;
