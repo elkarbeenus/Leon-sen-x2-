@@ -713,6 +713,39 @@ impl Memory {
         }
     }
 
+    /// The card's memory as a whole: the budget and usage of every DEVICE_LOCAL heap, summed
+    /// (VK_EXT_memory_budget), with the VRAM kind's `held` and `used`. Without Resizable BAR the
+    /// CPU-visible VRAM is a heap of its own (256 MB) beside the large one, and the VRAM kind's heap
+    /// ([`Memory::budget`]) is that small heap, while images the renderer makes go to the large one;
+    /// with Resizable BAR RADV shows one heap, and this is the same as `budget(Kind::Vram)`'s heap.
+    /// Leonuesen X2 test.1 (2026-11-30, RDNA2 8 GB, BAR off): vkback's texture line read the 256 MB
+    /// heap and refused 55,919 textures (black skin and walls).
+    pub fn device_local_budget(&self) -> Budget {
+        unsafe {
+            let mut bud = vk::PhysicalDeviceMemoryBudgetPropertiesEXT::default();
+            let mut p2 = vk::PhysicalDeviceMemoryProperties2::default().push_next(&mut bud);
+            self.instance.get_physical_device_memory_properties2(self.pdev, &mut p2);
+            let mp = p2.memory_properties;
+            let mut b = Budget::default();
+            for h in 0..(mp.memory_heap_count as usize).min(mp.memory_heaps.len()) {
+                if !mp.memory_heaps[h].flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL) {
+                    continue;
+                }
+                let size = mp.memory_heaps[h].size;
+                b.heap_size += size;
+                if self.has_budget {
+                    b.heap_budget += bud.heap_budget[h];
+                    b.heap_usage += bud.heap_usage[h];
+                } else {
+                    b.heap_budget += size;
+                }
+            }
+            b.held = self.held[Kind::Vram.index()].load(Relaxed);
+            b.used = self.used[Kind::Vram.index()].load(Relaxed);
+            b
+        }
+    }
+
     /// Would one more buffer object of `size` fit the policy for `kind`?
     fn can_grow(&self, kind: Kind, size: u64) -> bool {
         if kind != Kind::Vram { return true; }

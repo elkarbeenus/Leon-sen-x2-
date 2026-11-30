@@ -13,6 +13,11 @@ greenfield/umem-game (`VICTORY_UMEM=1`).
   (0 MiB held)" from the first commit, "vram 0 blocks 0 MB" and all title memory (4.6 GB) in GTT. The card read it
   over PCIe x8; the world ran at 100-165 ms of GPU time a frame (Series X, 1080p). Title memory in VRAM needs
   Resizable BAR (the CPU writes it through its mapping); the launcher says so at start.
+  The same small heap was vkback's VRAM budget for textures (residency.rs `over_line`, `budget(Kind::Vram)`):
+  "VRAM 565/256 MB", 55,919 textures refused (VRAM budget) while GTT was over its line too (the title's memory),
+  so they stayed unfilled: black skin and walls. Fixed in X2 test.3: the texture line reads every device-local
+  heap (umem `device_local_budget`, as the D3D12 path's `room` reads the whole local segment), and on cards under
+  12 GiB keeps a quarter free (at least 1 GiB) and reserves 3/16 for render targets instead of 4 GiB and 3 GiB.
 
 - *2026-11-29 (prison30):* the title VRAM cap is 3 GiB (was 1): the 0x2404 heaps (2,199 MB) are in VRAM with the
   write-combined pool allocation; prison GPU busy -5.6 to -6.5 ms a present. Every pool chunk in VRAM never reached the

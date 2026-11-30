@@ -55,9 +55,11 @@ impl VulkanBackend {
 
     /// How far the card's memory and the PC's (GTT) stand from their lines, in bytes (negative:
     /// under), and the VRAM budget: the D3D12 path's `room`. In use counts the render-target
-    /// reserve (3 GiB less the render targets' bytes, `targets_room_kept`) and not the free space
-    /// in the image arena (its blocks stay allocated). The VRAM line leaves a quarter of the budget or 4 GiB free
-    /// (74 % of a 16 GB card), the GTT line a tenth or 2 GiB, whichever is more. GTT has a line too: with
+    /// reserve (3 GiB, on a card under 12 GiB 3/16 of its budget, less the render targets' bytes,
+    /// `targets_room_kept`) and not the free space in the image arena (its blocks stay allocated). The
+    /// VRAM budget is every device-local heap's (umem `device_local_budget`). The VRAM line leaves a
+    /// quarter of the budget or 4 GiB free (74 % of a 16 GB card; under 12 GiB a quarter, at least 1 GiB),
+    /// the GTT line a tenth or 2 GiB, whichever is more. GTT has a line too: with
     /// every kind forced to GTT (`UMEM_PLACE=gtt`, before placement by attribute) the title's memory was GTT (about 11.7 of the stock TTM limit's 16 GB) and
     /// command submission fails past it. `None`: no budget known.
     pub(crate) fn over_line(&self) -> Option<(i64, i64, u64)> {
@@ -65,11 +67,17 @@ impl VulkanBackend {
         // VRAM keeps a quarter of the budget or 4 GiB free (was a tenth or 2 GiB, as GTT still does): at 14.0 of
         // 16.3 GB the compositor could no longer pin its framebuffer (kernel -ENOMEM) and the desktop froze
         // (manual-prison-2320, 2026-11-28). Interim until the line covers all our VRAM (queue row 5, vram-2).
+        // Cards under 12 GiB keep a quarter free (at least 1 GiB), not 4 GiB: on an 8 GB card 4 GiB free put the line
+        // at its 50 % floor, under what the render targets alone hold, and every texture went to GTT or was refused
+        // (Leonuesen X2 test.1, 2026-11-30). A 16 GB card keeps its line as before.
         let line = |budget: u64, vram: bool| {
-            let free = if vram { (budget / 4).max(4 << 30) } else { (budget / 10).max(2 << 30) };
+            let floor: u64 = if vram && budget < 12 << 30 { 1 << 30 } else if vram { 4 << 30 } else { 2 << 30 };
+            let free = if vram { (budget / 4).max(floor) } else { (budget / 10).max(floor) };
             budget / 100 * 100u64.saturating_sub((free * 100).div_ceil(budget.max(1))).clamp(50, 90)
         };
-        let v = tm.m.budget(umem::Kind::Vram);
+        // The card's memory as a whole (every device-local heap): images are made there, not only in the
+        // CPU-visible heap umem's VRAM kind lives in (256 MB without Resizable BAR, umem `device_local_budget`).
+        let v = tm.m.device_local_budget();
         let g = gtt_budget(tm);
         if v.heap_budget == 0 {
             return None;
@@ -86,7 +94,9 @@ impl VulkanBackend {
                 b
             }
         };
-        let kept = (3u64 << 30).saturating_sub(targets);
+        // The reserve for render targets: 3 GiB, on a card under 12 GiB 3/16 of its budget (1.5 GB of 8 GB).
+        let reserve = if v.heap_budget < 12 << 30 { v.heap_budget / 16 * 3 } else { 3u64 << 30 };
+        let kept = reserve.saturating_sub(targets);
         // (The free bytes of the card's blocks only: GTT blocks hold the textures spilled there, srclife.rs.)
         let arena_free = self.arena.free_where(|ty| self.device_local(ty));
         let ov = (v.heap_usage + kept).saturating_sub(arena_free) as i64 - line(v.heap_budget, true) as i64;
@@ -200,7 +210,7 @@ impl VulkanBackend {
         let (blocks, free) = self.arena.usage();
         let (empty, largest) = self.arena.empty_and_largest();
         let heaps = self.tm.as_ref().map(|t| {
-            let (v, g) = (t.m.budget(umem::Kind::Vram), residency::gtt_budget(t));
+            let (v, g) = (t.m.device_local_budget(), residency::gtt_budget(t));
             format!("; VRAM {}/{} MB, GTT {}/{} MB (use/budget)", v.heap_usage >> 20, v.heap_budget >> 20, g.heap_usage >> 20, g.heap_budget >> 20)
         }).unwrap_or_default();
         let kept_b: u64 = self.kept_shown.values().map(|(_, i)| approx(i)).sum();

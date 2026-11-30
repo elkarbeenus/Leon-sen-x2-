@@ -1,4 +1,4 @@
-# Übergabe für neue Sitzungen (Stand 30.11.2026, v0.1.0-test.2)
+# Übergabe für neue Sitzungen (Stand 30.11.2026, v0.1.0-test.3)
 
 Leonuesen X2 = Fork von VKtory (vktory6/VKtory, direkter Vulkan-Renderer vkback + umem, Fork von VIctory) mit
 AppImage, Launcher und Updates, angepasst an die Karte des Besitzers. Sein Testrechner (Log 30.11.): SteamOS 3.9.5,
@@ -49,6 +49,15 @@ D3D12-Linie (vkd3d-proton). Ziel beider: native 30 fps stabil. Mit dem Besitzer 
 - Standards von test.1: `VICTORY_DISPLAY_MODE=1920x1080` (VKtory meldet sonst 3840x2160; `LEONUESEN_DISPLAY=4k`),
   Fenster höchstens 1600x900, Series X (vkback setzt Series X voraus), Protons eigener wineserver (kein View-Tree wie
   in Dark), kein `VICTORY_POOL_NO_ASSERT` (VKtory braucht es nicht), MangoHud wenn installiert.
+
+## Stand v0.1.0-test.3
+- test.3 = test.2 + **Textur-Budget für kleine Karten / ohne ReBAR**: vkbacks Texturlinie (residency.rs
+  `over_line`) las umems VRAM-Heap (DEVICE_LOCAL|HOST_VISIBLE = ohne ReBAR der 256-MB-Heap): test.1-Log „VRAM 565/256
+  MB“, 55.919× „texture refused (VRAM budget)“, GTT ebenfalls über der Linie → Texturen blieben leer = schwarze Haut,
+  dunkle Wände (Besitzer-Screenshot). Jetzt: umem `device_local_budget` (alle DEVICE_LOCAL-Heaps summiert); unter
+  12 GiB Budget bleibt ein Viertel frei (min. 1 GiB) statt 4 GiB, Reserve für Render-Ziele 3/16 statt 3 GiB. Auf
+  16-GB-Karten unverändert. Mit ReBAR zeigt RADV einen Heap → gleich wie vorher.
+- Ohne ReBAR bleibt GTT voll mit Titelspeicher (Series X ~11 GB); Series S (7,8 GB) entlastet GTT.
 
 ## Stand v0.1.0-test.2
 - **Series S für vkback** (Standard im Launcher): Die PE-Seite gibt die Konsole bei umems Init weiter (`OP_INIT` a4,
