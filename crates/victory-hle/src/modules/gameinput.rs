@@ -391,6 +391,33 @@ fn hotkeys_down(keys: &[KeyState]) -> Vec<u8> {
     (0..12u8).filter(|i| new & 1 << i != 0).map(|i| 0x70 + i).collect()
 }
 
+/// F1 also belongs to the Leonuesen X2 launcher (its settings menu, packaging/appimage/AppRun.sh): with
+/// `VICTORY_LAUNCHER_KEYS=<file>` each press adds a line `F1` to that file, which the launcher watches
+/// and answers with its menu window; the title and vkback still get the key. Owner: the launcher
+/// (2026-11-30). Reason: settings while playing. Removal: when the renderer's own overlay has a
+/// settings menu. Only the poll thread calls this (a short append; no title or renderer thread).
+fn launcher_key(vk: u8) {
+    /// `VK_F1`.
+    const F1: u8 = 0x70;
+    static FILE: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    if vk != F1 {
+        return;
+    }
+    let Some(file) = FILE.get_or_init(|| std::env::var_os("VICTORY_LAUNCHER_KEYS").filter(|p| !p.is_empty()).map(Into::into)) else {
+        return;
+    };
+    match tell_launcher(file) {
+        Ok(()) => tracing::info!(key = "F1", "a key for the launcher (its settings menu)"),
+        Err(e) => tracing::warn!(error = %e, ?file, "a key for the launcher not told"),
+    }
+}
+
+/// One line `F1` at the end of the launcher's keys file.
+fn tell_launcher(file: &std::path::Path) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::OpenOptions::new().create(true).append(true).open(file)?.write_all(b"F1\n")
+}
+
 /// Microseconds, the clock of every timestamp we hand out.
 fn now() -> u64 {
     START.elapsed().as_micros() as u64
@@ -449,6 +476,7 @@ impl Hub {
             (pads, source.keys())
         };
         for vk in hotkeys_down(&keys) {
+            launcher_key(vk);
             victory_gpu::hotkey(vk);
         }
         let events = self.state().poll(&self.devices, self.one_pad, pads, keys);
@@ -1459,6 +1487,16 @@ mod tests {
             virtual_key,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_launcher_is_told_each_press_as_a_line() {
+        let file = std::env::temp_dir().join(format!("victory-launcher-keys-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        tell_launcher(&file).unwrap();
+        tell_launcher(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "F1\nF1\n");
+        let _ = std::fs::remove_file(&file);
     }
 
     #[test]
