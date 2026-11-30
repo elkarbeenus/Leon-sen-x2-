@@ -66,6 +66,18 @@ D3D12-Linie (vkd3d-proton). Ziel beider: native 30 fps stabil. Mit dem Besitzer 
 - Besitzer: Handy-Rad öffnet sich „automatisch“ (RB/B-Hinweis unten rechts); im Log kein F1 → vermutlich ein Anruf
   im Spiel, bei schwarzem Bild nur die UI sichtbar. Mit test.4 prüfen.
 
+## Messung test.4 (30.11. abends, ReBAR aus)
+- Series X, Grafik „game“: Patch greift (beide „title patch“-Zeilen), Bild dunkel, Haut schwarz: wieder 43.676
+  Texturen abgelehnt, VRAM 6.641/6.507 MB, GTT 13.410/15.194 MB (über der GTT-Linie: Titelspeicher im GTT ohne ReBAR).
+  10,4-11,1 fps, GPU 91-98 ms. → Series X passt ohne ReBAR auf 8 GB nicht.
+- Series S, Grafik „game“: **Welt schwarz, nur UI** trotz Patch (kein FidelityFX-Nachladen mehr). 17,2-18,3 fps,
+  55-58 ms, GPU 55-57 ms, 4.400-4.600 Draws; Speicher ok (abgelehnt 33, VRAM 5.380/6.698). Ursache offen. Spur
+  (unbewiesen): texback kann zwei 256x256-Texturen fmt 41 (R32_FLOAT, „render target or depth in an XOR swizzle mode:
+  host-rendered, no contents recorded“) nicht in Titelspeicher zurückschreiben (Series X: eine davon, Bild dort nicht
+  schwarz). Vermutung: Helligkeit/Belichtung, die der Titel aus Titelspeicher liest. Nächster Schritt: RenderDoc-
+  Aufnahme oder gezielter Zähler; Besitzer will nicht weiter blind testen.
+- Besitzer: X2 erst wieder mit ReBAR (Series X) oder wenn Series S geklärt ist; Fokus zurück auf Dark (flüssiger).
+
 ## Stand v0.1.0-test.3
 - test.3 = test.2 + **Textur-Budget für kleine Karten / ohne ReBAR**: vkbacks Texturlinie (residency.rs
   `over_line`) las umems VRAM-Heap (DEVICE_LOCAL|HOST_VISIBLE = ohne ReBAR der 256-MB-Heap): test.1-Log „VRAM 565/256
